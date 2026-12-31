@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MCB Conditioning</title>
+<meta name="claude:search" content="A boxing conditioning app. It picks today's workout from a weekly plan of shadowboxing, bodyweight rounds, zone 2 cardio, high-intensity cardio, jump rope and core, runs it with a round timer and bell, and logs it. Weekly targets are drawn as ring ropes that pull tight when met. Also a workout planner, round timer and training log.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#6e0f1a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MCB">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<nav aria-label="Main">
+<button id="nav-today" data-a="tab" data-v="today">Today</button>
+<button id="nav-week" data-a="tab" data-v="week">Week</button>
+<button id="nav-plan" data-a="tab" data-v="plan">Plan</button>
+</nav>
+<section id="player" role="dialog" aria-modal="true" aria-label="Workout timer" hidden></section>
+<div id="toast" role="status"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
