@@ -16,7 +16,7 @@ const cleanDay = d => ({done: ids(d?.done), skip: ids(d?.skip), add: ids(d?.add)
 const cleanSet = s => ({light: DAYS.map((_, i) => s?.light?.[i] === true), opt: cleanOpt(s?.opt), mute: s?.mute === true});
 const isDate = k => /^\d{4}-\d\d-\d\d$/.test(k);
 let days = {}, set = cleanSet(), store = "loading", col = null, installEvt = null;
-let tab = "today", week = monday(today()), openIds = new Set(), shownDay = today(), ropeAt = {};
+let tab = "today", week = monday(today()), openIds = new Set(), shownDay = today();
 const day = k => days[k] || cleanDay();
 const queue = {};
 function save(key) {
@@ -70,31 +70,19 @@ function mark(k, id, on, opt) {
 
 // ---- Views ----
 const btn = (a, v, label, pressed, id) => `<button id="${id || a + "-" + v}" data-a="${a}" data-v="${v}"${pressed == null ? "" : ` aria-pressed="${pressed}"`}>${label}</button>`;
-const ropeD = s => `M0 4Q150 ${4 + s * 2} 300 4`;
-function ropes(p) {
-  return `<div class="ring">${TARGETS.map(id => {
-    const n = count(p, id), T = BLOCKS[id].target, f = Math.min(1, n / T);
-    return `<div class="rope${n >= T ? " met" : ""}" data-r="${id}" data-f="${f}"><span>${BLOCKS[id].short}</span><b>${n} of ${id === "core" ? "2–3" : T}</b>
-<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path class="bg"/><path class="fg" pathLength="100"/></svg></div>`; }).join("")}</div>`;
+function goals(p, wide) {
+  return `<div class="goals${wide ? " wide" : ""}">${TARGETS.map(id => {
+    const n = count(p, id), T = BLOCKS[id].target;
+    return `<div class="goal${n >= T ? " met" : ""}" data-r="${id}"><div><span>${BLOCKS[id].short}</span><b>${n} of ${id === "core" ? "2–3" : T}</b></div><p aria-hidden="true">${Array.from({length: T}, (_, i) => `<i${i < n ? ' class="y"' : ""}></i>`).join("")}</p></div>`; }).join("")}</div>`;
 }
-function drawRopes() {
-  const calm = matchMedia("(prefers-reduced-motion:reduce)").matches, t0 = performance.now();
-  const list = [...document.querySelectorAll(".rope")].map(el => { const to = +el.dataset.f, from = ropeAt[el.dataset.r] ?? to; ropeAt[el.dataset.r] = to; return {el, to, from}; });
-  const paint = now => {
-    const q = calm ? 1 : Math.min(1, (now - t0) / 550), e = 1 - (1 - q) ** 3;
-    for (const {el, to, from} of list) {
-      const f = from + (to - from) * e, wob = to !== from && q < 1 ? Math.sin(q * 22) * (1 - q) * 4 : 0, d = ropeD((1 - f) * 9 + wob), [a, b] = el.querySelectorAll("path");
-      a.setAttribute("d", d); b.setAttribute("d", d); b.style.strokeDasharray = `${f * 100} 200`; b.style.visibility = f ? "" : "hidden";
-    }
-    if (q < 1 && list.some(x => x.to !== x.from)) requestAnimationFrame(paint);
-  };
-  paint(t0);
-}
+const clockText = d => `${Math.floor(d / 60)}:${pad(d % 60)}`;
+const table = (head, rows) => `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 const summarize = steps => {
   const out = [];
-  for (const s of steps) { const x = `${s.t}${s.d ? ", " + (s.d % 60 ? s.d + " sec" : s.d / 60 + " min") : ""}`; const l = out.find(o => o.x === x); if (l) l.n++; else out.push({x, n: 1}); }
-  return `<ul>${out.map(o => `<li>${o.x}${o.n > 1 ? ` (${o.n} times)` : ""}</li>`).join("")}</ul>`;
+  for (const s of steps) { const l = out.find(o => o.t === s.t && o.d === s.d); if (l) l.n++; else out.push({t: s.t, d: s.d, n: 1}); }
+  return table(["Sets", "Exercise", "Time"], out.map(o => [o.n, o.t, o.d ? clockText(o.d) : "Reps"]));
 };
+const coreTable = table(["Set", "Exercise"], CORE_SETS.map((s, i) => [i + 1, s.join("<br>")]));
 const coreList = `<ol>${CORE_SETS.map(s => `<li>${s.join(", then ")}</li>`).join("")}</ol>`;
 const DETAIL = {jump: o => o === "steady" ? "Loosen up, then 20 minutes of rope" : "Loosen up, then 3 × 3 min of rope", shadow: o => `5 × 3 min, ${o} sec rest`, hiit: o => ({norwegian: "4 × 4 min hard, 4 min recovery", sprints: "15 sec hard, 45 sec easy, 10–12 rounds", suicides: "5, 10 and 15 m, 10 times"})[o],
   body: () => "6 rounds of 5 moves, 60 sec rest", weights: () => "Shoulder circuit, then 3 lifts", core: () => "10 sets", zone: () => "Steady, 3–4 out of 10", mob: () => "5 slow stretches", cool: () => "5 stretches, 1 min each"};
@@ -103,7 +91,7 @@ function blockRow(id, k, p) {
   return `<div class="block${done ? " done" : ""}"><button class="tick" id="tick-${id}" data-a="tick" data-v="${id}" aria-pressed="${done}" aria-label="${B.name} done"><i></i></button>
 <details id="det-${id}"${openIds.has("det-" + id) ? " open" : ""}><summary><span><strong>${B.name}</strong><small>${DETAIL[id](o)}</small></span><em>${mins(st)} min</em></summary>
 <div class="body">${B.opts ? `<div class="chips">${B.opts.map(x => btn("opt", id + ":" + x[0], x[1], x[0] === o, `opt-${id}-${x[0]}`)).join("")}</div>` : ""}
-${typeof w === "string" ? `<p>${w}</p>` : ""}${id === "core" ? coreList : summarize(st)}
+${typeof w === "string" ? `<p>${w}</p>` : ""}${id === "core" ? coreTable : summarize(st)}
 <div class="acts">${done ? "" : btn("start", id, "Start this only")}${done ? "" : btn("skip", id, ["body", "zone", "hiit", "core"].includes(id) ? "Move to another day" : "Skip today")}</div></div></details></div>`;
 }
 const notice = () => store === "error" ? `<p class="note">Your saved log did not load, so changes are off. Reload to try again. The timer still works.</p>`
@@ -116,22 +104,22 @@ function viewToday() {
   const extra = ORDER.filter(id => !list.includes(id)), say = what.length > 1 ? what.slice(0, -1).join(", ") + " and " + what.at(-1) : what[0];
   return `<div class="today"><div class="in"><h1>${DAYS[dow(k)]}</h1><p class="lead">${left.length ? `${total} min left: ${say}.` : "Everything on today's list is done."}</p>
 ${res ? `<button class="go" id="resume" data-a="resume">Resume workout</button>` : left.length ? `<button class="go" id="go" data-a="start" data-v="all">Start workout</button>` : ""}
-${ropes(p)}${notice()}</div>
+${goals(p)}${notice()}</div>
 <div class="sheet"><div class="in"><h2>Today's workout</h2>${list.map(id => blockRow(id, k, p)).join("")}
 ${extra.length ? `<h3 style="margin-top:22px">Add to today</h3><div class="chips">${extra.map(id => btn("add", id, BLOCKS[id].short)).join("")}</div>` : ""}</div></div></div>`;
 }
 function viewWeek() {
   const t = today(), cur = monday(t), p = weekPlan(week), sh = Object.entries(p.short);
-  return `<div class="in wk"><div style="display:block"><h1>${week === cur ? "This week" : "Week of " + pretty(week)}</h1><p class="lead">${pretty(week)} to ${pretty(shift(week, 6))}</p></div>
-<div><button id="wk-prev" data-a="week" data-v="-7" aria-label="Previous week">‹</button><button id="wk-next" data-a="week" data-v="7" aria-label="Next week"${week >= cur ? " disabled" : ""}>›</button></div></div>
-<div class="in">${ropes(p)}${notice()}</div><div class="sheet"><div class="in">
+  return `<div class="in wk"><div><h1>${week === cur ? "This week" : "Week of " + pretty(week)}</h1><p class="lead">${pretty(week)} to ${pretty(shift(week, 6))}</p></div>
+<div class="arrows"><button id="wk-prev" data-a="week" data-v="-7" aria-label="Previous week">‹</button><button id="wk-next" data-a="week" data-v="7" aria-label="Next week"${week >= cur ? " disabled" : ""}>›</button></div></div>
+<div class="in">${goals(p, true)}${notice()}</div><div class="sheet"><div class="in">
 ${sh.length && week === cur ? `<p class="note">Not enough days left for ${sh.map(([id, n]) => `${n} ${BLOCKS[id].short.toLowerCase()} session${n > 1 ? "s" : ""}`).join(" and ")}. The rest of the week still fits.</p>` : ""}
 ${p.keys.map((k, i) => {
     const done = p.rec[i].done, next = p.days[i], past = k <= t;
     return `<div class="day${k === t ? " now" : ""}"><h3>${k === t ? "Today" : DAYS[i]}<span>${pretty(k)}</span></h3>
 <div class="chips">${ORDER.filter(id => done.includes(id) || next.includes(id)).map(id => `<span class="mark${done.includes(id) ? " y" : ""}">${BLOCKS[id].short}${id === "zone" ? " " + optFor(id, k, p) + " min" : ""}</span>`).join("") || "<p>Nothing logged.</p>"}</div>
 ${past ? `<details id="log-${i}"${openIds.has("log-" + i) ? " open" : ""}><summary>Edit log</summary><div class="chips">${ORDER.map(id => btn("log", k + ":" + id, BLOCKS[id].short, done.includes(id))).join("")}</div></details>` : ""}</div>`; }).join("")}
-<p style="margin-top:16px;font-size:15px">Filled means done. Dashed means planned. Miss a day and the rest of the week rearranges itself.</p></div></div>`;
+<p style="margin-top:16px;font-size:15px">Filled means done. Outlined means planned. Miss a day and the rest of the week rearranges itself.</p></div></div>`;
 }
 function viewPlan() {
   const sec = (h, b) => `<section class="sec"><h2>${h}</h2>${b}</section>`, ul = a => `<ul>${a.map(x => `<li>${x}</li>`).join("")}</ul>`;
@@ -154,7 +142,6 @@ function render() {
   $("view").innerHTML = {today: viewToday, week: viewWeek, plan: viewPlan}[tab]();
   for (const t of ["today", "week", "plan"]) t === tab ? $("nav-" + t).setAttribute("aria-current", "page") : $("nav-" + t).removeAttribute("aria-current");
   if (draft && $("backup")) $("backup").value = draft;
-  drawRopes();
   if (foc && document.activeElement?.id !== foc) $(foc)?.focus({preventScroll: true});
 }
 let toastT; function toast(m) { $("toast").textContent = m; $("toast").classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("on"), 3600); }
@@ -205,12 +192,12 @@ function paint() {
   if (sig !== shell || !el.firstChild) {
     shell = sig; const foc = document.activeElement?.id; el.className = c.k;
     el.innerHTML = `<div class="top">${btn("p-close", "", "Close", null, "p-close")}<span style="align-self:center">${BLOCKS[c.b].name}</span>${btn("p-mute", "", set.mute ? "Sound off" : "Sound on", null, "p-mute")}</div>
-<div class="mid"><p style="margin:0 auto 6px;font-weight:700">${c.r || "&nbsp;"}</p><h2>${c.t}</h2><div class="clock${c.d ? "" : " word"}" id="p-clock"></div><div class="bar"><i id="p-bar"></i></div><p>${c.s}</p><p><b>Next:</b> ${n ? n.t : "finished"}</p></div>
+<div class="mid"><p style="margin:0 auto 6px;font-weight:700">${c.r || "&nbsp;"}</p><h2>${c.t}</h2><div class="dial"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle id="p-bar" cx="50" cy="50" r="47" pathLength="100"/></svg><div class="clock" id="p-clock"></div></div><p>${c.s}</p><p><b>Next:</b> ${n ? n.t : "finished"}</p></div>
 <div class="ctl">${btn("p-back", "", "Back", null, "p-back")}<button class="main" id="p-main" data-a="${c.d ? "p-toggle" : "p-done"}">${c.d ? (S.on ? "Pause" : "Resume") : "Done"}</button>${btn("p-next", "", "Skip", null, "p-next")}</div>`;
     if (foc) $(foc)?.focus({preventScroll: true});
   }
-  $("p-clock").textContent = c.d ? `${Math.floor(S.left / 60)}:${pad(S.left % 60)}` : "Go";
-  $("p-bar").style.width = (c.d ? 100 * (1 - S.left / c.d) : 0) + "%";
+  $("p-clock").textContent = c.d ? clockText(S.left) : "Go";
+  $("p-bar").style.strokeDasharray = `${c.d ? 100 * S.left / c.d : 100} 200`;
 }
 
 // ---- Actions ----
